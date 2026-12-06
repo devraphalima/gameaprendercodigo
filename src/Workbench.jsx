@@ -57,10 +57,10 @@ function BlockEditor({ block, onChange, layout }) {
       )}
       {fields.map((field) => (
         <label className="field-row" key={field}>
-          <span>{fieldLabels[field] ?? field}</span>
+          <span>{field === 'variable' && block.type === 'declare' ? 'Variáveis' : fieldLabels[field] ?? field}</span>
           {field === 'text' || field === 'expression' || field === 'condition' || field === 'initializer' || field === 'update'
             ? <textarea rows={field === 'text' ? 2 : 1} value={block[field] ?? ''} onChange={(event) => onChange(field, event.target.value)} />
-            : <input value={block[field] ?? ''} onChange={(event) => onChange(field, event.target.value)} />}
+            : <input placeholder={field === 'variable' && block.type === 'declare' ? 'ex.: a, b' : undefined} value={block[field] ?? ''} onChange={(event) => onChange(field, event.target.value)} />}
         </label>
       ))}
       {fields.length === 0 && <p className="property-empty">Peça estrutural</p>}

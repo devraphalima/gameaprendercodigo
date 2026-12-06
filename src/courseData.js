@@ -128,7 +128,7 @@ export const courseModules = [
 ]
 
 export const codePieces = [
-  { type: 'declare', group: 'Dados', label: 'Variável', color: '#e9b64e' },
+  { type: 'declare', group: 'Dados', label: 'Variáveis', color: '#e9b64e' },
   { type: 'declare-array', group: 'Dados', label: 'Vetor', color: '#e9b64e' },
   { type: 'read', group: 'Entrada', label: 'Ler valor', color: '#4dabc4' },
   { type: 'assign', group: 'Dados', label: 'Atribuição', color: '#e9b64e' },

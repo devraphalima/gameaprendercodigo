@@ -91,6 +91,12 @@ function isIdentifier(value) {
     && !reservedIdentifiers.has(value)
 }
 
+function parseVariableNames(value) {
+  const groups = value.split(',')
+  if (groups.some((group) => !group.trim())) return null
+  return groups.flatMap((group) => group.trim().split(/\s+/))
+}
+
 function tokenizeExpression(expression) {
   const tokens = []
   const tokenPattern = /\s*(>=|<=|==|!=|&&|\|\||[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)|[()+\-*/%!<>])\s*/y
@@ -186,9 +192,13 @@ export function generateC(blocks) {
   let depth = 1
 
   for (const block of blocks) {
-    if (block.type === 'declare' && isIdentifier(block.variable) && !plannedTypes.has(block.variable)) {
-      plannedTypes.set(block.variable, block.variableType)
-      userNames.add(block.variable)
+    if (block.type !== 'declare') continue
+    const names = parseVariableNames(block.variable)
+    if (!names) continue
+    for (const name of names) {
+      if (!isIdentifier(name) || plannedTypes.has(name)) continue
+      plannedTypes.set(name, block.variableType)
+      userNames.add(name)
     }
   }
   for (const block of blocks) {
@@ -247,20 +257,24 @@ export function generateC(blocks) {
     switch (block.type) {
       case 'declare': {
         const type = block.variableType
-        if (!isIdentifier(block.variable)) {
-          addDiagnostic(block, 'Use um nome de variável válido, sem espaços.')
+        const names = parseVariableNames(block.variable)
+        if (!names || names.some((name) => !isIdentifier(name))) {
+          addDiagnostic(block, 'Informe nomes de variáveis válidos, separados por vírgula.')
           break
         }
-        if (declaredNames.has(block.variable)) {
-          addDiagnostic(block, `A variável "${block.variable}" já foi declarada.`)
+        const duplicate = names.find((name, index) => names.indexOf(name) !== index || declaredNames.has(name))
+        if (duplicate) {
+          addDiagnostic(block, `A variável "${duplicate}" já foi declarada.`)
           break
         }
-        const declaration = type === 'string'
-          ? `char ${block.variable}[100];`
-          : `${type} ${block.variable};`
-        addLine(`${indent(depth)}${declaration}`, block.instanceId)
-        declaredNames.add(block.variable)
-        declarations.set(block.variable, type)
+        const declarationLines = type === 'string'
+          ? names.map((name) => `char ${name}[100];`)
+          : [`${type} ${names.join(', ')};`]
+        for (const declaration of declarationLines) addLine(`${indent(depth)}${declaration}`, block.instanceId)
+        for (const name of names) {
+          declaredNames.add(name)
+          declarations.set(name, type)
+        }
         break
       }
 

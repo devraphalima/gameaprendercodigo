@@ -23,6 +23,30 @@ test('generates declarations, input, and nested conditional C', () => {
   assert.match(code, /printf\("%s\\n", "divisível"\);/)
 })
 
+test('declares and reads multiple variables of the same type', () => {
+  const declaration = createBlock('declare')
+  const input = createBlock('read')
+  declaration.variable = 'a, b'
+  input.variables = 'a, b'
+
+  const result = generateC([declaration, input])
+  const code = result.lines.map((line) => line.text).join('\n')
+
+  assert.equal(result.isValid, true, result.diagnostics.map((item) => item.message).join('\n'))
+  assert.match(code, /int a, b;/)
+  assert.match(code, /scanf\("%d %d", &a, &b\);/)
+})
+
+test('rejects duplicate names in a multi-variable declaration', () => {
+  const declaration = createBlock('declare')
+  declaration.variable = 'a, a'
+
+  const result = generateC([declaration])
+
+  assert.equal(result.isValid, false)
+  assert.match(result.diagnostics[0].message, /"a" já foi declarada/)
+})
+
 test('generates switch cases and default branches', () => {
   const declaration = createBlock('declare')
   const choice = createBlock('switch')
