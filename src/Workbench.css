@@ -712,6 +712,17 @@
   padding: 8px 13px 13px;
 }
 
+.piece-position {
+  width: fit-content;
+  margin: 0;
+  border: 1px solid #d5ded6;
+  border-radius: 3px;
+  padding: 4px 6px;
+  background: #edf2ed;
+  color: #547263;
+  font: 9px "DM Mono", Consolas, monospace;
+}
+
 .field-row {
   display: grid;
   grid-template-columns: 94px minmax(0, 1fr);

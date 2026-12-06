@@ -1,6 +1,14 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import {
+  BRICK_LAYER_HEIGHT,
+  GRID_COLUMN_SPACING,
+  GRID_ROW_SPACING,
+  getBlockLayout,
+  getBoardRowCount,
+  resolveDropLayout,
+} from './brickLayout'
 import { codePieces } from './courseData'
 
 function clearGroup(group) {
@@ -8,10 +16,45 @@ function clearGroup(group) {
     const child = group.children.pop()
     child.traverse((object) => {
       object.geometry?.dispose()
-      if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose())
-      else object.material?.dispose()
+      const materials = Array.isArray(object.material) ? object.material : [object.material]
+      materials.forEach((material) => {
+        material?.map?.dispose()
+        material?.dispose()
+      })
     })
   }
+}
+
+function createLabelMaterial(label) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 128
+  const context = canvas.getContext('2d')
+  context.fillStyle = 'rgba(248, 250, 245, 0.9)'
+  context.beginPath()
+  context.roundRect(8, 12, 496, 104, 18)
+  context.fill()
+
+  let fontSize = 72
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  do {
+    context.font = `700 ${fontSize}px "DM Sans", sans-serif`
+    fontSize -= 2
+  } while (context.measureText(label).width > 460 && fontSize > 24)
+  context.fillStyle = '#203b31'
+  context.fillText(label.toLocaleUpperCase('pt-BR'), 256, 64, 460)
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  })
 }
 
 function createBrick(index, block, selected) {
@@ -53,6 +96,14 @@ function createBrick(index, block, selected) {
   body.receiveShadow = true
   group.add(body)
 
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.44, 0.4),
+    createLabelMaterial(definition?.label ?? 'Peça'),
+  )
+  label.position.set(0, 0, 0.49)
+  label.renderOrder = 1
+  group.add(label)
+
   const studGeometry = new THREE.CylinderGeometry(0.13, 0.15, 0.12, 20)
   const studMaterial = material.clone()
   for (const x of [-0.39, 0, 0.39]) {
@@ -62,13 +113,16 @@ function createBrick(index, block, selected) {
     group.add(stud)
   }
 
-  const column = index % 3
-  const row = Math.floor(index / 3)
-  group.position.set((column - 1) * 2.2, 0, row * 1.38)
+  const layout = getBlockLayout(block, index)
+  group.position.set(
+    layout.column * GRID_COLUMN_SPACING,
+    layout.level * BRICK_LAYER_HEIGHT,
+    layout.row * GRID_ROW_SPACING,
+  )
   return group
 }
 
-export function BrickScene({ blocks, selectedIndex, onSelect }) {
+export function BrickScene({ blocks, selectedIndex, onSelect, onMove }) {
   const hostRef = useRef(null)
   const sceneRef = useRef(null)
   const cameraRef = useRef(null)
@@ -77,10 +131,16 @@ export function BrickScene({ blocks, selectedIndex, onSelect }) {
   const piecesRef = useRef(null)
   const boardRef = useRef(null)
   const onSelectRef = useRef(onSelect)
+  const onMoveRef = useRef(onMove)
+  const blocksRef = useRef(blocks)
+  const previousRowsRef = useRef(0)
+  const dragRef = useRef(null)
 
   useEffect(() => {
     onSelectRef.current = onSelect
-  }, [onSelect])
+    onMoveRef.current = onMove
+    blocksRef.current = blocks
+  }, [blocks, onMove, onSelect])
 
   useEffect(() => {
     const host = hostRef.current
@@ -142,10 +202,13 @@ export function BrickScene({ blocks, selectedIndex, onSelect }) {
 
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
-    const selectPiece = (event) => {
+    const updatePointer = (event) => {
       const bounds = renderer.domElement.getBoundingClientRect()
       pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1
       pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1
+    }
+    const findPiece = (event) => {
+      updatePointer(event)
       raycaster.setFromCamera(pointer, camera)
       const hit = raycaster.intersectObjects(pieces.children, true).find((item) => {
         let object = item.object
@@ -157,9 +220,65 @@ export function BrickScene({ blocks, selectedIndex, onSelect }) {
       })
       let object = hit?.object
       while (object && object !== pieces && !Number.isInteger(object.userData.index)) object = object.parent
-      onSelectRef.current(object && object !== pieces ? object.userData.index : null)
+      return object && object !== pieces ? object : null
     }
-    renderer.domElement.addEventListener('pointerdown', selectPiece)
+    const getGroundPoint = (event) => {
+      updatePointer(event)
+      raycaster.setFromCamera(pointer, camera)
+      const point = new THREE.Vector3()
+      const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+      return raycaster.ray.intersectPlane(ground, point) ? point : null
+    }
+    const startDrag = (event) => {
+      if (event.button !== 0) return
+      const piece = findPiece(event)
+      if (!piece) {
+        onSelectRef.current(null)
+        return
+      }
+      const index = piece.userData.index
+      onSelectRef.current(index)
+      dragRef.current = {
+        index,
+        piece,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        moved: false,
+        layout: getBlockLayout(blocksRef.current[index], index),
+      }
+      controls.enabled = false
+      renderer.domElement.setPointerCapture(event.pointerId)
+    }
+    const moveDrag = (event) => {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== event.pointerId) return
+      const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY)
+      if (!drag.moved && distance < 4) return
+      drag.moved = true
+      const point = getGroundPoint(event)
+      if (!point) return
+      drag.layout = resolveDropLayout(blocksRef.current, drag.index, point.x, point.z)
+      drag.piece.position.set(
+        drag.layout.column * GRID_COLUMN_SPACING,
+        drag.layout.level * BRICK_LAYER_HEIGHT,
+        drag.layout.row * GRID_ROW_SPACING,
+      )
+    }
+    const finishDrag = (event) => {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== event.pointerId) return
+      if (drag.moved) onMoveRef.current(drag.index, drag.layout)
+      controls.enabled = true
+      dragRef.current = null
+      if (renderer.domElement.hasPointerCapture(event.pointerId)) {
+        renderer.domElement.releasePointerCapture(event.pointerId)
+      }
+    }
+    renderer.domElement.addEventListener('pointerdown', startDrag)
+    renderer.domElement.addEventListener('pointermove', moveDrag)
+    renderer.domElement.addEventListener('pointerup', finishDrag)
+    renderer.domElement.addEventListener('pointercancel', finishDrag)
     renderer.setAnimationLoop(() => {
       controls.update()
       renderer.render(scene, camera)
@@ -167,7 +286,10 @@ export function BrickScene({ blocks, selectedIndex, onSelect }) {
 
     return () => {
       observer.disconnect()
-      renderer.domElement.removeEventListener('pointerdown', selectPiece)
+      renderer.domElement.removeEventListener('pointerdown', startDrag)
+      renderer.domElement.removeEventListener('pointermove', moveDrag)
+      renderer.domElement.removeEventListener('pointerup', finishDrag)
+      renderer.domElement.removeEventListener('pointercancel', finishDrag)
       renderer.setAnimationLoop(null)
       controls.dispose()
       clearGroup(board)
@@ -192,18 +314,18 @@ export function BrickScene({ blocks, selectedIndex, onSelect }) {
 
     clearGroup(board)
     clearGroup(pieces)
-    const rows = Math.max(2, Math.ceil(blocks.length / 3))
+    const rows = getBoardRowCount(blocks)
     const boardDepth = Math.max(5.2, rows * 1.45 + 1.8)
     const base = new THREE.Mesh(
       new THREE.BoxGeometry(8.7, 0.28, boardDepth),
       new THREE.MeshStandardMaterial({ color: '#c9d8cf', roughness: 0.8 }),
     )
-    base.position.set(0, -0.5, (rows - 1) * 0.69)
+    base.position.set(0, -0.5, (rows - 1) * GRID_ROW_SPACING / 2)
     base.receiveShadow = true
     board.add(base)
 
     const grid = new THREE.GridHelper(8.7, 22, '#78a18b', '#a8bbae')
-    grid.position.set(0, -0.35, (rows - 1) * 0.69)
+    grid.position.set(0, -0.35, (rows - 1) * GRID_ROW_SPACING / 2)
     grid.material.transparent = true
     grid.material.opacity = 0.42
     board.add(grid)
@@ -221,12 +343,15 @@ export function BrickScene({ blocks, selectedIndex, onSelect }) {
       pieces.add(createBrick(index, block, index === selectedIndex))
     })
 
-    const targetZ = Math.max(0, ((rows - 1) * 1.38) / 2)
+    const targetZ = Math.max(0, ((rows - 1) * GRID_ROW_SPACING) / 2)
     controls.target.set(0, 0, targetZ)
-    camera.position.set(7.5, 9.5 + rows * 0.45, 10.5 + rows * 0.8)
-    camera.lookAt(0, 0, targetZ)
+    if (previousRowsRef.current !== rows) {
+      camera.position.set(7.5, 9.5 + rows * 0.45, 10.5 + rows * 0.8)
+      camera.lookAt(0, 0, targetZ)
+      previousRowsRef.current = rows
+    }
     controls.update()
   }, [blocks, selectedIndex])
 
-  return <div className="brick-scene" ref={hostRef} aria-label="Bancada 3D de montagem de algoritmos" />
+  return <div className="brick-scene" ref={hostRef} aria-label="Bancada 3D de montagem de algoritmos" title="Arraste uma peça para movê-la. Solte sobre outra para empilhar." />
 }

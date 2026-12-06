@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { codePieces, courseModules } from './courseData'
+import { getBlockLayout, getNextLayout } from './brickLayout'
 import { createBlock, generateC } from './freeBuilderModel'
 import solutions from './data/solutions.json'
 import './Workbench.css'
@@ -19,7 +20,7 @@ const fieldLabels = {
 }
 const variableTypes = ['int', 'float', 'double', 'char', 'string']
 
-function BlockEditor({ block, onChange }) {
+function BlockEditor({ block, onChange, layout }) {
   if (!block) {
     return <p className="property-empty">Selecione uma peça na bancada.</p>
   }
@@ -45,6 +46,7 @@ function BlockEditor({ block, onChange }) {
 
   return (
     <div className="block-editor-fields">
+      {layout && <p className="piece-position">Coluna {layout.column + 2} · fileira {layout.row + 1} · {layout.level ? `camada ${layout.level + 1}` : 'base'}</p>}
       {(block.type === 'declare' || block.type === 'declare-array') && (
         <label className="field-row">
           <span>Tipo</span>
@@ -92,8 +94,16 @@ function App() {
 
   const addPiece = (piece) => {
     const block = createBlock(piece.type)
+    block.layout = getNextLayout(blocks)
     setBlocks((current) => [...current, block])
     setSelectedIndex(blocks.length)
+  }
+
+  const moveBlockOnBoard = (index, layout) => {
+    setBlocks((current) => current.map((block, blockIndex) => (
+      blockIndex === index ? { ...block, layout } : block
+    )))
+    setSelectedIndex(index)
   }
 
   const updateSelectedBlock = (field, value) => {
@@ -191,7 +201,7 @@ function App() {
                 </div>
                 <div className="scene-stage">
                   <Suspense fallback={<div className="scene-loading" aria-label="Carregando bancada 3D" />}>
-                    <BrickScene blocks={blocks} selectedIndex={selectedIndex} onSelect={setSelectedIndex} />
+                    <BrickScene blocks={blocks} selectedIndex={selectedIndex} onSelect={setSelectedIndex} onMove={moveBlockOnBoard} />
                   </Suspense>
                   {blocks.length === 0 && <div className="scene-empty-mark"><span>+</span><small>BANCADA VAZIA</small></div>}
                   <div className="scene-scale-label">GRADE DE ENCAIXE <span>3D / ORBIT</span></div>
@@ -263,7 +273,7 @@ function App() {
           {activeView === 'build' ? (
             <div className="properties-panel">
               <div className="properties-heading"><span>PEÇA SELECIONADA</span>{selectedBlock && <button type="button" onClick={removeSelectedBlock}>Remover</button>}</div>
-              <BlockEditor block={selectedBlock} onChange={updateSelectedBlock} />
+              <BlockEditor block={selectedBlock} onChange={updateSelectedBlock} layout={selectedBlock ? getBlockLayout(selectedBlock, selectedIndex) : null} />
             </div>
           ) : (
             <div className="solution-meta"><span>ARQUIVO DE ORIGEM</span><strong>{selectedSolution?.filename ?? '—'}</strong></div>

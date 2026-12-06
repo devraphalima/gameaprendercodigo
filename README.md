@@ -9,7 +9,8 @@ Laboratório interativo para estudar algoritmos em C, montar estruturas com bloc
 ## Recursos
 
 - Trilha de 14 módulos, da entrada e aritmética até arquivos e memória dinâmica
-- Bancada Three.js com peças 3D selecionáveis e encaixadas em grade
+- Bancada Three.js com arraste, encaixe em grade e empilhamento vertical das peças
+- Posição física independente da ordem lógica do programa, controlada pelas setas
 - Geração ao vivo de C para variáveis, entrada/saída, decisões, laços e operações básicas com vetores
 - Edição de parâmetros das peças, reordenação, remoção e validação estrutural
 - Repertório pesquisável com 167 arquivos C catalogados nos módulos 1 a 9
