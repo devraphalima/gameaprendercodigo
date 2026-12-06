@@ -1,26 +1,21 @@
-# Game para Aprender Código
+# Oficina de Algoritmos
 
-Jogo educativo desenvolvido em React e Vite para praticar lógica booleana e estruturas condicionais em C.
+Laboratório interativo para estudar algoritmos em C, montar estruturas com blocos 3D e consultar soluções organizadas por módulo.
 
 ## Acesse o jogo
 
 [Jogar online](https://gameaprendercodigo.vercel.app/)
 
-![Captura de tela do jogo Lab 03 — Lógica Booleana](public/site-preview.png)
-
 ## Recursos
 
-- Montagem livre para os exercícios 2.1 a 2.13 de lógica e condicionais
-- Blocos configuráveis para variáveis, entrada, atribuição, operadores, decisões e saída
-- Código C gerado ao vivo, com destaque entre blocos e linhas correspondentes
-- Validação de expressões e da estrutura `if`/`else` e `switch`/`case`
-- Missões sobre classificação de números e comparação de valores
-- Área de montagem com sequência e validação dos blocos
-- Terminal visual com exemplos de execução
-- Revelação do código C correspondente a cada missão
-- Sistema de progresso e XP
+- Trilha de 14 módulos, da entrada e aritmética até arquivos e memória dinâmica
+- Bancada Three.js com peças 3D selecionáveis e encaixadas em grade
+- Geração ao vivo de C para variáveis, entrada/saída, decisões, laços e operações básicas com vetores
+- Edição de parâmetros das peças, reordenação, remoção e validação estrutural
+- Repertório pesquisável com 167 arquivos C catalogados nos módulos 1 a 9
+- Os módulos 10 a 14 exibem os tópicos documentados; ainda não há respostas desses módulos no catálogo local
 
-O modo livre gera uma prévia de C; ele ainda não compila nem executa programas arbitrários.
+O montador gera uma prévia de C; não compila nem executa código arbitrário no navegador.
 
 ## Executar localmente
 
@@ -34,6 +29,10 @@ npm run dev
 ```bash
 npm run build
 ```
+
+## Deploy na Vercel
+
+Use `npm run build` como comando de build e `dist` como diretório de saída. O projeto é uma aplicação estática Vite, sem servidor backend.
 
 ## Testes e lint
 

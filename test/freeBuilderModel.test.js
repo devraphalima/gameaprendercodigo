@@ -173,3 +173,42 @@ test('accepts arithmetic and compound conditions used by module 3 exercises', ()
 
   assert.equal(result.isValid, true, result.diagnostics.map((item) => item.message).join('\n'))
 })
+
+test('generates counted loops, while loops, and vector assignments', () => {
+  const counter = createBlock('declare')
+  counter.variable = 'i'
+  const vector = createBlock('declare-array')
+  vector.variable = 'values'
+  vector.size = '3'
+  const countedLoop = createBlock('for')
+  countedLoop.initializer = 'i = 0'
+  countedLoop.condition = 'i < 3'
+  countedLoop.update = 'i++'
+  const vectorAssignment = createBlock('array-assign')
+  vectorAssignment.variable = 'values'
+  vectorAssignment.index = 'i'
+  vectorAssignment.expression = 'i'
+  const whileLoop = createBlock('while')
+  whileLoop.condition = 'i < 5'
+  const increment = createBlock('assign')
+  increment.variable = 'i'
+  increment.expression = 'i + 1'
+
+  const result = generateC([
+    counter,
+    vector,
+    countedLoop,
+    vectorAssignment,
+    createBlock('end-for'),
+    whileLoop,
+    increment,
+    createBlock('end-while'),
+  ])
+  const code = result.lines.map((line) => line.text).join('\n')
+
+  assert.equal(result.isValid, true, result.diagnostics.map((item) => item.message).join('\n'))
+  assert.match(code, /int values\[3\];/)
+  assert.match(code, /for \(i = 0; i < 3; i\+\+\) \{/)
+  assert.match(code, /values\[i\] = i;/)
+  assert.match(code, /while \(i < 5\) \{/)
+})

@@ -24,12 +24,18 @@ export const paletteTabs = [
 
 export const blockDefinitions = {
   declare: { label: 'declarar variável', icon: '▣', category: 'data', defaults: { variableType: 'int', variable: 'n' } },
+  'declare-array': { label: 'declarar vetor', icon: '▤', category: 'data', defaults: { variableType: 'int', variable: 'valores', size: '5' } },
   assign: { label: 'atribuir valor', icon: '=', category: 'data', defaults: { variable: 'resultado', expression: '0' } },
+  'array-assign': { label: 'guardar no vetor', icon: '▤', category: 'data', defaults: { variable: 'valores', index: 'i', expression: '0' } },
   read: { label: 'ler entrada', icon: '⌨', category: 'input', defaults: { variables: 'n' } },
   if: { label: 'se condição', icon: '◆', category: 'control', defaults: { condition: 'n > 0' } },
   'else-if': { label: 'senão se condição', icon: '◆', category: 'control', defaults: { condition: 'n < 0' } },
   else: { label: 'senão', icon: '◆', category: 'control', defaults: {} },
   'end-if': { label: 'fim se', icon: '◇', category: 'control', defaults: {} },
+  while: { label: 'enquanto condição', icon: '↻', category: 'control', defaults: { condition: 'i < 10' } },
+  'end-while': { label: 'fim enquanto', icon: '◇', category: 'control', defaults: {} },
+  for: { label: 'para cada repetição', icon: '↻', category: 'control', defaults: { initializer: 'int i = 0', condition: 'i < 10', update: 'i++' } },
+  'end-for': { label: 'fim para', icon: '◇', category: 'control', defaults: {} },
   switch: { label: 'escolher valor', icon: '≡', category: 'control', defaults: { expression: 'n' } },
   case: { label: 'caso valor', icon: '▸', category: 'control', defaults: { value: '1' } },
   default: { label: 'caso padrão', icon: '◌', category: 'control', defaults: {} },
@@ -172,6 +178,7 @@ export function generateC(blocks) {
   const declarations = new Map()
   const contexts = []
   const declaredNames = new Set()
+  const arrays = new Set()
   const plannedTypes = new Map()
   const userNames = new Set()
   const temporaryNames = new Set()
@@ -302,6 +309,37 @@ export function generateC(blocks) {
         break
       }
 
+      case 'declare-array': {
+        const type = block.variableType
+        if (!isIdentifier(block.variable) || !['int', 'float', 'double', 'char'].includes(type)) {
+          addDiagnostic(block, 'Informe um nome e um tipo válido para o vetor.')
+          break
+        }
+        if (declaredNames.has(block.variable)) {
+          addDiagnostic(block, `A variável "${block.variable}" já foi declarada.`)
+          break
+        }
+        if (!/^\d+$/.test(block.size.trim()) || Number(block.size) < 1) {
+          addDiagnostic(block, 'O tamanho do vetor precisa ser um inteiro positivo.')
+          break
+        }
+        addLine(`${indent(depth)}${type} ${block.variable}[${block.size.trim()}];`, block.instanceId)
+        declaredNames.add(block.variable)
+        declarations.set(block.variable, type)
+        arrays.add(block.variable)
+        break
+      }
+
+      case 'array-assign': {
+        if (!arrays.has(block.variable)) {
+          addDiagnostic(block, 'Declare o vetor antes de guardar um valor nele.')
+          break
+        }
+        if (addExpressionError(block, block.index) || addExpressionError(block, block.expression)) break
+        addLine(`${indent(depth)}${block.variable}[${block.index.trim()}] = ${block.expression.trim()};`, block.instanceId)
+        break
+      }
+
       case 'print-expression': {
         if (addExpressionError(block, block.expression)) break
         const type = expressionType(block.expression, declarations)
@@ -356,6 +394,82 @@ export function generateC(blocks) {
         contexts.pop()
         depth -= 1
         addLine(`${indent(depth)}}`, block.instanceId)
+        break
+      }
+
+      case 'while': {
+        if (addExpressionError(block, block.condition)) break
+        addLine(`${indent(depth)}while (${block.condition.trim()}) {`, block.instanceId)
+        contexts.push({ type: 'while', blockId: block.instanceId })
+        depth += 1
+        break
+      }
+
+      case 'end-while': {
+        const context = contexts[contexts.length - 1]
+        if (!context || context.type !== 'while') {
+          addDiagnostic(block, 'Não há um bloco “enquanto” aberto para fechar.')
+          break
+        }
+        contexts.pop()
+        depth -= 1
+        addLine(`${indent(depth)}}`, block.instanceId)
+        break
+      }
+
+      case 'for': {
+        const initializer = /^(?:(int|float|double|char)\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/.exec(block.initializer.trim())
+        const update = /^([A-Za-z_][A-Za-z0-9_]*)(\+\+|--|\s*=\s*(.+))$/.exec(block.update.trim())
+        if (!initializer || !update || !isIdentifier(initializer[2]) || !isIdentifier(update[1])) {
+          addDiagnostic(block, 'Revise o início e a atualização do bloco “para”.')
+          break
+        }
+        const [, variableType, variableName, initialValue] = initializer
+        if (variableType && declaredNames.has(variableName)) {
+          addDiagnostic(block, `A variável "${variableName}" já foi declarada.`)
+          break
+        }
+        if (!variableType && !declarations.has(variableName)) {
+          addDiagnostic(block, 'Declare a variável do contador antes de usá-la no bloco “para”.')
+          break
+        }
+        if (variableType) {
+          declaredNames.add(variableName)
+          declarations.set(variableName, variableType)
+        }
+        if (addExpressionError(block, initialValue) || addExpressionError(block, block.condition)) {
+          if (variableType) {
+            declaredNames.delete(variableName)
+            declarations.delete(variableName)
+          }
+          break
+        }
+        if (update[3] && addExpressionError(block, update[3])) {
+          if (variableType) {
+            declaredNames.delete(variableName)
+            declarations.delete(variableName)
+          }
+          break
+        }
+        addLine(`${indent(depth)}for (${block.initializer.trim()}; ${block.condition.trim()}; ${block.update.trim()}) {`, block.instanceId)
+        contexts.push({ type: 'for', blockId: block.instanceId, localVariable: variableType ? variableName : null })
+        depth += 1
+        break
+      }
+
+      case 'end-for': {
+        const context = contexts[contexts.length - 1]
+        if (!context || context.type !== 'for') {
+          addDiagnostic(block, 'Não há um bloco “para” aberto para fechar.')
+          break
+        }
+        contexts.pop()
+        depth -= 1
+        addLine(`${indent(depth)}}`, block.instanceId)
+        if (context.localVariable) {
+          declaredNames.delete(context.localVariable)
+          declarations.delete(context.localVariable)
+        }
         break
       }
 
@@ -426,7 +540,12 @@ export function generateC(blocks) {
   while (contexts.length) {
     const context = contexts.pop()
     depth -= 1
-    const name = context.type === 'if' ? 'se' : 'escolher valor'
+    const name = {
+      if: 'se',
+      switch: 'escolher valor',
+      while: 'enquanto',
+      for: 'para',
+    }[context.type]
     const message = `Feche o bloco "${name}" com seu bloco de fim.`
     diagnostics.push({ blockId: context.blockId, message })
     addLine(`${indent(depth)}} /* ${message} */`, context.blockId)
@@ -442,8 +561,8 @@ export function getBlockDepth(blocks, index) {
   let depth = 0
   for (let position = 0; position < index; position += 1) {
     const type = blocks[position].type
-    if (type === 'if' || type === 'switch') depth += 1
-    if ((type === 'end-if' || type === 'end-switch') && depth > 0) depth -= 1
+    if (['if', 'switch', 'while', 'for'].includes(type)) depth += 1
+    if (['end-if', 'end-switch', 'end-while', 'end-for'].includes(type) && depth > 0) depth -= 1
   }
   return depth
 }

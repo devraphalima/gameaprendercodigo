@@ -1,7 +1,7 @@
 :root {
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
-  color: #eaf0ff;
-  background: #10152a;
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+  color: #1c2b26;
+  background: #edf1ec;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -12,8 +12,9 @@
 
 html, body, #root {
   min-width: 320px;
-  height: 100%;
+  min-height: 100%;
   margin: 0;
 }
 
-button { font: inherit; }
+body { min-height: 100vh; }
+button, input, textarea, select { font: inherit; }
